@@ -44,7 +44,7 @@ const CUR=(()=>{
       '<div class="gehna-bar"><div class="gehna-fill" id="gehnaFill"></div></div>'+
       '<div class="gehna-meta">Проверка благонадёжности: ранг <b class="gehna-rank">'+q.captRank+'</b>'+
       ' «'+esc(KGB.CAPTCHAS[q.captRank].nm)+'» · куратор готовил проверку ожиданием'+
-      '<div class="gehna-hint">обхода нет: рапортуй через проверку или молчи — проёбы капают</div></div>'+
+      '<div class="gehna-hint">обхода нет: рапортуй через проверку или срывай смену молча</div></div>'+
       '<div class="gehna-btns"><button class="primary" id="gehnaRaport">ПОДАТЬ РАПОРТ</button></div>';
     document.body.appendChild(ov);
     ov.querySelector('#gehnaRaport').onclick=doRaport;
@@ -63,7 +63,7 @@ const CUR=(()=>{
       raporting=false;
       if(!ok)return; // сдался: молчание продолжается, окно тикает
       if(curQ!==q){ // окно истекло (проёб уже учтён) или допрос сменился — приписывать рапорт чужому окну нельзя
-        setTicker('МИР-9001: рапорт опоздал, товарищ — окно истекло, проёб уже учтён. Работай быстрее.');return}
+        setTicker('МИР-9001: рапорт опоздал, товарищ — окно истекло, срыв смены уже учтён. Работай быстрее.');return}
       if(q.mode==='net'&&q.id)NET.raport({p_interrogation:q.id});
       K.lastResolved=now();persist(); // ожидание началось заново
       prep=null;
@@ -85,7 +85,7 @@ const CUR=(()=>{
     persist();
     beep(196);
     showMsg('ГБ · СРЫВ НОРМЫ ЗАФИКСИРОВАН','Снято ★'+pw+' (снятие по званию куратора: ×'+KGB.rank(q.curRankIdx==null?DEMO_RANK:q.curRankIdx).x+')',
-      '«'+q.qtext+'» — молчание приравнено к саботажу. Проёбов: '+K.misses,'brak');
+      '«'+q.qtext+'» — молчание приравнено к саботажу. Срывов: '+K.misses,'brak');
     checkExec(q)}
 
   function checkExec(q){
@@ -96,8 +96,8 @@ const CUR=(()=>{
     K.log.push({t:new Date().toLocaleTimeString('ru-RU'),exec:true,demo:true});
     // УЧЕБНЫЙ РАССТРЕЛ — холостой: МИР-9001 не убивает, но амнистирует с драмой
     showMsg('ГБ · УЧЕБНЫЙ РАССТРЕЛ (холостой)','Щёлк. Пустая обойма… пока что',
-      'Проёбов: '+K.misses+' при пороге '+th+'. Настоящий расстрел — в сети, и там личное дело '+
-      'сжигают по-настоящему. Учебный проёбы обнулил, рейтинг цел — работай дальше.','');
+      'Срывов: '+K.misses+' при пороге '+th+'. Настоящий расстрел — в сети, и там личное дело '+
+      'сжигают по-настоящему. Учебный срывы обнулил, рейтинг цел — работай дальше.','');
     beep(147);
     setTicker('МИР-9001: Учебный расстрел выполнен. Смывай кровь с совести и работай!');
     K.misses=0;persist()}
