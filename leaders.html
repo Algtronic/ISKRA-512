@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Доска почёта завода · ИСКРА-512</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+body{overflow:auto}
+.wrap{max-width:980px;margin:0 auto;padding:14px;display:flex;flex-direction:column;gap:14px}
+.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+.top h1{font-size:18px;color:var(--gold);letter-spacing:2px}
+.top a{color:var(--org);font-size:12px}
+.card{background:var(--panel);border:1px solid var(--bd);border-radius:10px;padding:12px}
+.card h2{font-size:13px;color:var(--org);letter-spacing:1px;margin-bottom:8px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{border:1px solid var(--bd2);padding:6px 8px;text-align:left;white-space:nowrap}
+th{color:var(--org);cursor:pointer;user-select:none;background:#2a0b0b}
+th.sorted{color:var(--gold)}
+td b{color:var(--gold)}
+.me td{background:#2a1405}
+.status{font-size:11px;font-weight:bold;letter-spacing:1px;padding:4px 8px;border-radius:5px;display:inline-block;margin-bottom:8px}
+.status.off{color:var(--dim);border:1px dashed var(--bd)}
+.status.on{color:var(--grn);border:1px solid var(--codbd)}
+.note{font-size:10px;color:var(--mut);line-height:1.6;margin-top:6px}
+.tblwrap{overflow-x:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>ДОСКА ПОЧЁТА ЗАВОДА · ВС-1</h1>
+    <div><a href="index.html">← цех</a></div>
+  </div>
+  <div class="card">
+    <h2>ДОСКА ПОЧЁТА ЗАВОДА · сортировка — нажатием по заголовкам: байты / программы / награды / литература</h2>
+    <div class="status off" id="codStat">локальный режим</div>
+    <div class="tblwrap" id="codTable"></div>
+    <div class="note">Байты — накопано за смены; программы — принятые куски ГосФАП; награды — медали; литература — тома и сборники из витрины. В сети — данные из базы Заводской сети, локально — твоё личное дело из этой машины. Доска особого отдела ГБ — в кабинете куратора (curator.html).</div>
+  </div>
+</div>
+<script src="js/net-config.js"></script>
+<script src="js/net.js"></script>
+<script src="js/leaders.js"></script>
+</body>
+</html>

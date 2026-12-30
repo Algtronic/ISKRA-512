@@ -1,0 +1,75 @@
+//==== ЗАВОДСКАЯ СЕТЬ · СТОРОНА ЦЕХА: УЧЁТ РАБОЧЕГО (вход, живая смена, сдача итогов) ====
+// Заводная часть сети в цеху: меню «Заводская сеть» (вход по позывному/паролю, доска
+// почёта завода), живая смена в базе (только метрики, раз в ~15 с), сдача итогов
+// закрытой смены. Особый отдел (допросы, учебный куратор) — ОТДЕЛЬНЫЕ файлы
+// (js/kgb.js, js/net-gb.js, js/captcha.js, js/curator-link.js): завод их не знает.
+// Если файлы ГБ подключены, свой блок в это меню они достроят сами: listenят
+// событие 'netmenu:rendered' на #netMenu (рассылается ниже после каждой перерисовки).
+// Нет конфига (NET_CONFIG.url пуст) → «ЛОКАЛЬНЫЙ РЕЖИМ», всё работает без сети.
+'use strict';
+(function(){
+  const hasNet=()=>typeof NET!=='undefined'&&NET.available;
+
+  /* ---- меню «Заводская сеть» ---- */
+  function renderMenu(){
+    const m=$('netMenu');if(!m)return;
+    const net=hasNet(),me=net?NET.me():{ok:false};
+    let h='<div class="net-status '+(net?'net-on':'net-off')+'">'+
+      (net?'СЕТЬ ПРЯМАЯ · Supabase':'ЛОКАЛЬНЫЙ РЕЖИМ · сеть не настроена (js/net-config.js)')+'</div>';
+    if(me.ok)h+='<div class="net-row">В сети как: <b>'+esc(me.data.nick)+'</b> · соцрейтинг учтён'+
+      ' <button data-a="logout">выйти</button></div>';
+    else h+='<div class="net-row"><input id="netNick" placeholder="позывной" maxlength="16">'+
+      '<input id="netPass" type="password" placeholder="пароль" maxlength="64">'+
+      '<div class="net-btns"><button data-a="login">Войти</button><button data-a="register">Встать на учёт</button></div>'+
+      '<div class="net-note">PBKDF2 ×100000, пароль в базу не уходит. Не помнишь пароль — дело утеряно: отдел кадров не воскрешает.</div></div>';
+    h+='<div class="net-row net-links"><a href="leaders.html" target="_blank">Доска почёта завода →</a></div>';
+    h+='<div class="net-row net-note">Закрытая смена сдаётся в базу: байты, программы, награды, литература — для доски почёта. Код и очки цеха базу не покидают.</div>';
+    m.innerHTML=h;
+    const lg=m.querySelector('[data-a="logout"]');
+    if(lg)lg.onclick=()=>{NET.logout();renderMenu()};
+    const li=m.querySelector('[data-a="login"]'),ri=m.querySelector('[data-a="register"]');
+    const nick=()=>m.querySelector('#netNick').value.trim(),pass=()=>m.querySelector('#netPass').value;
+    if(li)li.onclick=()=>{NET.login(nick(),pass()).then(r=>{msg(r,'Вход принят');renderMenu()})};
+    if(ri)ri.onclick=()=>{NET.register(nick(),pass()).then(r=>{msg(r,'Трудящийся встал на учёт');renderMenu()})};
+    function msg(r,okT){showMsg(r.ok?'ЗАВОДСКАЯ СЕТЬ · '+okT:'ЗАВОДСКАЯ СЕТЬ · ОТКАЗ',
+      r.ok?'Товарищ '+esc((r.data&&r.data.nick)||'')+' в сети':esc(r.error||(r.offline?'нет сети':'ошибка')),
+      r.ok?'База видит только метрики твоего труда.':'Проверь конфиг js/net-config.js или работай локально.',r.ok?'':'brak')}
+    /* Особый отдел (если его файлы подключены) перестроит свой блок сам: */
+    try{m.dispatchEvent(new CustomEvent('netmenu:rendered'))}catch(e){}
+  }
+
+  /* ---- хуки смен: живая смена в сети + сдача итогов (только метрики) ---- */
+  const _startShift=startShift,_closeShift=closeShift;
+  let beatTimer=null;
+  startShift=function(){
+    _startShift();
+    if(!hasNet())return;
+    NET.sessionStart().then(r=>{if(!r.ok&&r.error)setTicker('ВС-1: '+r.error)});
+    clearInterval(beatTimer);
+    beatTimer=setInterval(()=>{ // живые метрики раз в ~15 с: надзор видит смену, код не покидает цех
+      if(!SH.active||!hasNet()){clearInterval(beatTimer);beatTimer=null;return}
+      const s=shiftStatus();
+      NET.sessionUpdate({p_metrics:{normPct:+s.pct.toFixed(4),bytes:s.bytesDone,
+        clicks:SH.clicks,bits:SH.bits,peak:+SH.peak.toFixed(2),checked:SH.checked}})},15000)};
+  closeShift=function(){
+    _closeShift();
+    clearInterval(beatTimer);beatTimer=null;
+    if(!hasNet())return;
+    const last=shiftsLog[shiftsLog.length-1];
+    if(!last)return;
+    const lit=[...owned].filter(id=>{const it=SHOP.find(x=>x.id===id);return it&&(it.vol||it.link)}).length;
+    NET.submitShift({p_metrics:{normPct:last.normPct,bytes:last.bytes,clicks:last.clicks,
+        bits:last.bits,peak:last.peakBps,checked:last.checked},
+      p_score:last.score,p_bytes:last.bytes,p_programs:last.programOk?1:0,
+      p_awards:medalNames().length,p_literature:lit})
+      .then(r=>{
+        if(r.ok)setTicker('ВС-1: смена сдана в базу — доска почёта завода обновлена');
+        else if(r.error)setTicker('ВС-1: '+r.error)})};
+
+  /* ---- запуск ---- */
+  function init(){if($('netMenu'))renderMenu()}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+
+  /* ---- отладочные хуки ---- */
+  window.ISKRA_NETUI={rerenderMenu:renderMenu,online:hasNet};
+})();

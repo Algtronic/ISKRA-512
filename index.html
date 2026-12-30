@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ИСКРА-512 — Инструментарий систематического кодирования и разработки алгоритмов</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <div class="title">ИСКРА-512 <span class="sub">Инструментарий систематического кодирования и разработки алгоритмов · модель 512 · При поддержке ГосФАП и Института кибернетики им. В. М. Глушкова АН УССР</span></div>
+  <!-- ПОЯСНЕНИЯ ПО НАВЕДЕНИЮ — полные тексты здесь, для разработчика. В интерфейсе
+       оставлены только краткие подписи (или их нет вовсе): длинные всплывашки
+       вычищены постановлением о лаконичности.
+       ratingBadge — соцрейтинг: зачисленные баллы (смены, приёмки, программа).
+       predBadge   — предварительные баллы: в смене серым «предв. +N» (закреплённое
+                    приёмками + непринятое; зачислится по закрытии смены), вне смены
+                    голубым «пионерские +N» (в рейтинг сразу, закалку не растит).
+       stStreak    — закалка: множитель за верные приёмки, растёт по 1 до ×512;
+                    брак сбрасывает в ×1; после смены снова ×1 (рекорд — в личном деле).
+       btnShift    — смена: станок очищается, накопанное вне смены в зачёт не идёт;
+                    ведётся учёт ударов, скорости, времени и % нормы (512 КБ);
+                    завершение — автопроверка и зачисление итоговых баллов.
+       btnTheme    — глушить гимн разрешено, но за это снимают: −5 очков (не ниже нуля)
+                    и −1 ступень закалки. Через 15 минут гимн зазвучит сам и начнётся
+                    сначала — очки и закалка не вернутся. Выключить навсегда нельзя.
+       btnSfx      — звук станка, отдельно от гимна, выключается по желанию.
+       aiBtn       — электронный помощник МИР-9001, диалог с деревом решений.
+       manSummary  — справочник команд ЭВМ 8086, пополняется твоим кодом.
+       fapSummary  — Государственный фонд ассемблерных программ (принятые куски).
+       витрина     — медали зарабатываются трудом, тома покупаются баллами.
+       pfSummary   — закрытые смены и их параметры; сохранить/загрузить дело файлом.
+       netSummary  — заводская сеть ВС-1: учёт в базе, доска почёта завода. Блок особого
+                    отдела (учебный куратор, допросы) достраивают в это меню сами файлы
+                    ГБ, если они подключены (см. конец файла).
+       btnImport   — загрузить файл DOS .COM (при активной смене запрещено).
+       btnSave     — сдать байты файлом DOS .COM. -->
+  <div class="controls">
+    <div class="rating" id="ratingBadge" title="Соцрейтинг">★ 0 БАЛЛОВ</div>
+    <div class="rating pred hidden" id="predBadge" title="Предварительные баллы">предв. +0</div>
+    <div class="streak-badge" id="stStreak" title="Закалка смены">Закалка: ×1</div>
+    <div class="hint"><span>ЛКМ</span>=1 <span>ПКМ</span>=0 <span>СКМ</span>⌫</div>
+    <button class="primary" id="btnShift">⚠ Начать смену</button>
+    <button id="btnTheme">🔇 ГИМН</button>
+    <button id="btnSfx">🔇 Звук станка</button>
+    <button id="aiBtn" onclick="MIR9001.toggle()">💬 МИР-9001</button>
+    <details class="menu"><summary id="manSummary">Руководство ▾</summary><div class="menu-list ach-list" id="manMenu"></div></details>
+    <details class="menu"><summary id="fapSummary">ГосФАП (0) ▾</summary><div class="menu-list ach-list" id="fapMenu"></div></details>
+    <details class="menu"><summary>Идеологическая витрина ▾</summary><div class="menu-list ach-list" id="shopMenu"></div></details>
+    <details class="menu" id="pfDetails"><summary id="pfSummary">ЛИЧНОЕ ДЕЛО ▾</summary><div class="menu-list ach-list" id="pfMenu"></div></details>
+    <details class="menu"><summary>Примеры ▾</summary><div class="menu-list" id="demoMenu"></div></details>
+    <details class="menu"><summary id="netSummary">Заводская сеть ▾</summary><div class="menu-list ach-list" id="netMenu"></div></details>
+    <button id="btnImport">⬆ Загрузить</button>
+    <button class="danger" id="btnClear">Очистить</button>
+    <button class="primary" id="btnSave">⬇ Сохранить</button>
+  </div>
+  <input type="file" id="comFile" accept=".com,.bin" hidden>
+  <input type="file" id="pfFile" accept=".json" hidden>
+</header>
+<div class="banner">
+  <img src="" id="leninImg" alt="В. И. Ленин выступает, 1920">
+  <img src="" id="leaderImg" class="leader2img" alt="Ф. Э. Дзержинский">
+  <div class="slogan"><b>ПРОЛЕТАРИИ ВСЕХ СТРАН, СОЕДИНЯЙТЕСЬ!</b><span>Битовая восьмилетка — за четыре года! · Приёмка — только запуском</span></div>
+  <div class="flagbox" id="flagBox"><img id="gerbImg" src="" alt="Государственный герб СССР (Викисклад)"><img id="flagImg" class="hidden flagwave" src="" alt="Флаг СССР (Викисклад)"></div>
+  <div class="hidden" id="orderBadge" title="Орден Ленина"><svg width="30" height="30" viewBox="0 0 40 40"><polygon points="20,1.5 24.6,13.2 36.9,13.2 27.1,20.7 30.8,32.6 20,25.6 9.2,32.6 12.9,20.7 3.1,13.2 15.4,13.2" fill="#CC2936" stroke="#C9A227" stroke-width="1.4" stroke-linejoin="round"/><circle cx="20" cy="19.4" r="8.8" fill="#F2ECDC" stroke="#C9A227" stroke-width="1.2"/><path d="M22.3,12.7 C20.0,12.5 18.2,13.3 17.3,14.7 C16.6,15.8 16.5,17.0 16.3,17.8 C16.1,18.3 15.3,18.7 14.7,19.1 C14.2,19.5 14.2,20.0 14.7,20.2 C15.1,20.3 15.5,20.2 15.6,20.5 C15.7,20.8 15.3,21.1 15.3,21.5 C15.3,21.9 15.8,22.0 16.1,22.1 C16.5,22.2 16.4,22.7 16.2,23.2 C16.0,23.8 16.3,24.4 17.1,24.7 C18.1,25.0 18.6,25.8 18.8,26.8 C19.0,27.9 20.2,28.5 21.7,28.4 C23.8,28.2 25.3,26.9 25.7,25.1 L25.7,14.0 C24.9,13.2 23.7,12.8 22.3,12.7 Z" fill="#43301F"/><path d="M15.0,26.6 A4.9,4.9 0 0 1 22.6,25.6" stroke="#C9A227" stroke-width="1.0" fill="none"/><path d="M22.6,25.6 L24.2,27.5" stroke="#C9A227" stroke-width="1.0"/><path d="M15.8,24.4 L22.4,27.0" stroke="#C9A227" stroke-width="1.1"/><rect x="21.1" y="26.0" width="3.0" height="1.6" fill="#C9A227" transform="rotate(-22 22.6 26.8)"/></svg></div>
+</div>
+<div class="ticker"><div class="ticker-text" id="tickerText">ГОВОРИТ ЭЛЕКТРОННЫЙ ПОМОЩНИК «МИР-9001» · МАШИНА ДЛЯ ИНЖЕНЕРНЫХ РАСЧЁТОВ · ЛОКАЛЬНАЯ, БЕЗ СЕТИ…</div></div>
+<div id="shelf" class="hidden"></div>
+<main class="workspace">
+  <section class="pane clickable" id="clickArea">
+    <div class="panel-header"><span>Плановое задание · Текущий байт</span><span id="bitCounter">Бит: 0 / 8</span></div>
+    <div class="current-byte-box">
+      <div class="bits-row" id="currentBits"></div>
+      <div class="byte-meta"><span>HEX: <b id="previewHex">0x00</b></span><span>DEC: <b id="previewDec">0</b></span><span>ASCII: <b id="previewAscii">.</b></span></div>
+    </div>
+    <div class="panel-header"><span>Цех машинного кода</span><span id="byteCount">Байт: 0</span></div>
+    <div class="machine-code-box" id="machineCode"></div>
+  </section>
+  <section class="pane clickable" id="asmPane">
+    <div class="panel-header"><span>Обратный сбор кода · ЭВМ 8086</span><span>начало 0100h</span></div>
+    <div class="asm-box" id="asmOutput"></div>
+  </section>
+  <section class="pane">
+    <div class="panel-header"><span>Испытательный стенд 8086 · ГосФАП</span><span id="emuStatus">готов</span></div>
+    <!-- btnRun — приёмка запуском: закрепляет очки куска, в смене растит закалку,
+         вне смены — пионерская практика (голубые очки, сразу в рейтинг). -->
+    <div class="emu-toolbar"><button class="primary" id="btnRun" title="Приёмка запуском">▶ Проверить</button><button id="btnStep">⏭ Шаг</button><button id="btnReset">⟲ Сброс</button></div>
+    <div class="regs" id="regs"></div>
+    <div class="flags" id="flags"></div>
+    <div class="console" id="emuConsole">— вывод программы появится здесь —</div>
+    <div class="stdin-row"><input id="stdinField" placeholder="ввод для программы…" autocomplete="off"><span class="stdin-hint">Ввод = строка+CR (INT 21h/16h)</span></div>
+  </section>
+</main>
+<footer class="statusbar">
+  <span id="stShift">смена не начата</span>
+  <span>Ударов: <b id="stClicks">0</b></span>
+  <span>Бит: <b id="stBits">0</b></span>
+  <span>Байт: <b id="stBytes">0</b></span>
+  <span>Норма смены: <b id="stNorm">0 Б / 512 КБ</b></span>
+  <span>Время: <b id="stTime">00:00</b></span>
+  <span>Скорость: <b id="stSpeed">0.0</b> бит/с</span>
+  <span>Пик: <b id="stPeak">0.0</b> бит/с</span>
+  <span id="stHint">ЛКМ = 1 · ПКМ = 0 · СКМ = стереть</span>
+  <span class="credit">При поддержке ГосФАП и Института кибернетики им. В. М. Глушкова АН УССР</span>
+</footer>
+<div id="toasts"></div>
+<script src="js/assets.js"></script>
+<script src="js/volumes-data.js"></script>
+<script src="js/asm-core.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/manual.js"></script>
+<script src="js/anecdotes.js"></script><!-- архив анекдотов цеха: до mir-9001.js, помощник берёт пул отсюда -->
+<script src="js/mir-9001.js"></script>
+<script src="js/shifts.js"></script>
+<script src="js/shop.js"></script>
+<script src="js/main.js"></script>
+<script src="js/net-config.js"></script>
+<script src="js/net.js"></script>
+<script src="js/net-ui.js"></script>
+<!-- ОСОБЫЙ ОТДЕЛ ГБ: допросы, учебный куратор, проверки благонадёжности, расстрел.
+     УЧЕБНЫЙ КУРАТОР МИР-9001 (демо-режим, работает БЕЗ сети и ВНЕ смен):
+     включается кнопкой в меню «Заводская сеть» — МИР-9001 допрашивает каждые ~5 с,
+     окно рапорта 10 с, снятие ★25, расстрел холостой.
+     Сетевой режим ГБ спит, пока пуст js/net-config.js; заработает сам после настройки.
+     ЗАВОД РАБОТАЕТ БЕЗ ЭТИХ ФАЙЛОВ — вырежи их, хвостов не останется.
+     Убрать ГБ: закомментируй четыре строки ниже.
+     Состав особого отдела: js/kgb.js, js/net-gb.js, js/captcha.js, js/curator-link.js,
+     js/curator.js + curator.html, sql/gb-init.sql, img/office/. -->
+<script src="js/kgb.js"></script>
+<script src="js/net-gb.js"></script>
+<script src="js/captcha.js"></script>
+<script src="js/curator-link.js"></script>
+</body>
+</html>
