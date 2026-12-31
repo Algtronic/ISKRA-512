@@ -85,6 +85,20 @@ begin
                            'role', w.role, 'salt', w.salt, 'alive', w.alive);
 end $$;
 
+-- ===== соль на вход =====
+-- Хэш пароля считает КЛИЕНТ (PBKDF2), значит соль нужна ДО входа. Раньше клиент брал
+-- её только из своего тайника (последняя сессия в этом браузере): после выхода, из
+-- другого браузера или под другим позывным тайник пуст — и вход разбивался о
+-- «ПАРОЛЬ НЕ ПРИНЯТ ОТДЕЛОМ КАДРОВ», хотя пароль верный. Теперь соль выдаёт сервер.
+-- Соль — не секрет (лежит рядом с хэшем и уходит в базу при найме), прятать её нечего;
+-- неизвестным позывным выдаём мнимую соль (md5 от позывного) — картотеку не щупать.
+create or replace function kgb_salt(p_nick text) returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('salt',
+         coalesce((select salt from workers where nick = p_nick),
+                  md5('в картотеке нет такого: ' || p_nick)))
+$$;
+
 create or replace function kgb_me(p_token uuid) returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object('token', a.token, 'nick', w.nick, 'rating', w.rating,
@@ -156,7 +170,7 @@ returns json language sql stable security definer set search_path = public as $$
 $$;
 
 grant execute on function
-  kgb_register(text,text,text), kgb_login(text,text), kgb_me(uuid),
+  kgb_register(text,text,text), kgb_login(text,text), kgb_salt(text), kgb_me(uuid),
   kgb_submit(uuid,jsonb,int,bigint,int,int,int), kgb_leaderboard(text),
   kgb_session_start(uuid), kgb_session_update(uuid,jsonb)
 to anon, authenticated;
