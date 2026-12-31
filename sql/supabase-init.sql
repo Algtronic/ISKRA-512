@@ -69,7 +69,8 @@ begin
   insert into workers (nick, pass_hash, salt) values (p_nick, p_hash, p_salt) returning * into w;
   insert into auth_tokens (worker, salt_hint) values (w.id, p_salt) returning token into t;
   return json_build_object('token', t, 'nick', w.nick, 'rating', w.rating,
-                           'role', w.role, 'salt', w.salt, 'alive', w.alive);
+                           'bytes', w.bytes, 'programs', w.programs, 'awards', w.awards,
+                           'literature', w.literature, 'role', w.role, 'salt', w.salt, 'alive', w.alive);
 end $$;
 
 create or replace function kgb_login(p_nick text, p_hash text)
@@ -82,7 +83,8 @@ begin
   if w.pass_hash <> p_hash then raise exception 'ПАРОЛЬ НЕ ПРИНЯТ ОТДЕЛОМ КАДРОВ'; end if;
   insert into auth_tokens (worker, salt_hint) values (w.id, w.salt) returning token into t;
   return json_build_object('token', t, 'nick', w.nick, 'rating', w.rating,
-                           'role', w.role, 'salt', w.salt, 'alive', w.alive);
+                           'bytes', w.bytes, 'programs', w.programs, 'awards', w.awards,
+                           'literature', w.literature, 'role', w.role, 'salt', w.salt, 'alive', w.alive);
 end $$;
 
 -- ===== соль на вход =====
@@ -102,10 +104,38 @@ $$;
 create or replace function kgb_me(p_token uuid) returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object('token', a.token, 'nick', w.nick, 'rating', w.rating,
-         'role', w.role, 'salt', w.salt, 'alive', w.alive)
+         'bytes', w.bytes, 'programs', w.programs, 'awards', w.awards,
+         'literature', w.literature, 'role', w.role, 'salt', w.salt, 'alive', w.alive)
   from auth_tokens a join workers w on w.id = a.worker
   where a.token = p_token and a.expires_at > now()
 $$;
+
+-- ===== приёмка куска ГосФАП: картотека узнаёт СРАЗУ, не дожидаясь закрытия смены =====
+-- Раньше агрегаты уезжали в базу только закрытием смены (kgb_submit), причём кусок
+-- там значился как «+1 за смену с выполнившейся программой». Итог: вошедший в сеть
+-- сдавал программу приёмкой — кусок жил только в локальном личном деле (fap в
+-- localStorage), а сетевая статистика позывного оставалась пустой; пионерская же
+-- практика (приёмка ВНЕ смены) до базы не доходила вовсе — сдавать было нечего.
+-- Теперь КАЖДЫЙ принятый фондом кусок при живом входе уходит в базу немедленно:
+--   programs +1 — кусок сразу виден в статистике и на доске почёта;
+--   p_points — очки только при приёмке ВНЕ смены (пионерская практика): в смене очки
+--   куска — товар смены, их сдаёт закрытие (kgb_submit, p_score), поэтому клиент
+--   передаёт 0, и двойного счёта не возникает. Повторную приёмку фонд не принимает —
+--   и вызова этой функции не будет.
+create or replace function kgb_fap(p_token uuid, p_programs int, p_points int)
+returns json language plpgsql security definer set search_path = public as $$
+declare w workers;
+begin
+  select w.* into w from auth_tokens a join workers w on w.id = a.worker
+    where a.token = p_token and a.expires_at > now() and w.alive;
+  if w.id is null then raise exception 'ПРОПУСК ПРОСРОЧЕН: ВОЙДИ СНОВА'; end if;
+  update workers set programs = programs + greatest(p_programs, 0),
+         rating = rating + greatest(p_points, 0)
+   where id = w.id returning * into w;
+  -- свежие итоги в ответе: клиент обновит тайник, и меню цеха покажет правду без перезахода
+  return json_build_object('ok', true, 'rating', w.rating, 'bytes', w.bytes,
+         'programs', w.programs, 'awards', w.awards, 'literature', w.literature);
+end $$;
 
 -- ===== смена: закрытие + агрегаты =====
 -- (надбавку куратору за смену под надзором добавляет sql/gb-init.sql поверх)
@@ -171,6 +201,7 @@ $$;
 
 grant execute on function
   kgb_register(text,text,text), kgb_login(text,text), kgb_salt(text), kgb_me(uuid),
+  kgb_fap(uuid,int,int),
   kgb_submit(uuid,jsonb,int,bigint,int,int,int), kgb_leaderboard(text),
   kgb_session_start(uuid), kgb_session_update(uuid,jsonb)
 to anon, authenticated;
