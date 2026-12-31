@@ -128,7 +128,9 @@ const CUR=(()=>{
   }
   /* ---- сеть: опрос допросов и состояния ---- */
   function netTick(){
-    if(!NET.available)return;
+    /* вырезан js/net-gb.js (завод без ГБ) → сетевых допросов нет: NET.poll не существует,
+       опрос состояния пропускаем целиком — учебный куратор работает, планер не умирает */
+    if(!NET.available||typeof NET.poll!=='function')return;
     NET.poll().then(r=>{
       if(!r.ok){if(r.error&&/ТОКЕН/.test(r.error)){sessionExpired()}return}
       const d=r.data;
