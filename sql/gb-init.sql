@@ -367,7 +367,7 @@ end $$;
 
 grant execute on function
   kgb_rank_table(), kgb_rank_idx(bigint), kgb_power(bigint),
-  kgb_register(text,text,text), kgb_login(text,text), kgb_me(uuid),
+  kgb_register(text,text,text), kgb_login(text,text), kgb_salt(text), kgb_me(uuid),
   kgb_submit(uuid,jsonb,int,bigint,int,int,int), kgb_leaderboard(text),
   kgb_sessions(uuid), kgb_interrogate(uuid,uuid,text), kgb_raport(uuid,uuid),
   kgb_miss(uuid,uuid), kgb_execute(uuid,uuid,uuid), kgb_appeal(uuid,uuid),
