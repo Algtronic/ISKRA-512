@@ -120,12 +120,16 @@ end $$;
 create or replace function kgb_me(p_token uuid) returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object('token', a.token, 'nick', w.nick, 'rating', w.rating,
+         'bytes', w.bytes, 'programs', w.programs, 'awards', w.awards,
+         'literature', w.literature,
          'curator_rating', w.curator_rating, 'role', w.role, 'salt', w.salt, 'alive', w.alive)
   from auth_tokens a join workers w on w.id = a.worker
   where a.token = p_token and a.expires_at > now()
 $$;
 
 -- ===== смена под надзором закрыта: куратору надбавка и серия, партия награждает =====
+-- Куски ГосФАП сдаются приёмкой немедленно (kgb_fap из заводской схемы), поэтому
+-- клиент передаёт здесь p_programs=0: повторного счёта закрытием смены больше нет.
 create or replace function kgb_submit(p_token uuid, p_metrics jsonb, p_score int,
     p_bytes bigint, p_programs int, p_awards int, p_literature int)
 returns json language plpgsql security definer set search_path = public as $$
@@ -368,6 +372,7 @@ end $$;
 grant execute on function
   kgb_rank_table(), kgb_rank_idx(bigint), kgb_power(bigint),
   kgb_register(text,text,text), kgb_login(text,text), kgb_salt(text), kgb_me(uuid),
+  kgb_fap(uuid,int,int),
   kgb_submit(uuid,jsonb,int,bigint,int,int,int), kgb_leaderboard(text),
   kgb_sessions(uuid), kgb_interrogate(uuid,uuid,text), kgb_raport(uuid,uuid),
   kgb_miss(uuid,uuid), kgb_execute(uuid,uuid,uuid), kgb_appeal(uuid,uuid),
