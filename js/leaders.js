@@ -4,6 +4,9 @@
 // работает без файлов ГБ (хвостов нет).
 // В сети — kgb_leaderboard('coders'); локально — личное дело из localStorage
 // этой машины плюс учебные записи «(учебн.)», чтобы доска не стояла пустой.
+// ПРАВИЛО ПОЗЫВНОГО: вошёл в сеть — значит, ты и ЕСТЬ свой позывной в картотеке.
+// Отдельной строки «ты (локально)» на сетевой доске НЕТ: своя строка подсвечивается
+// меткой «ЭТО ТЫ». Локальная строка — только когда сети нет или вход не выполнен.
 'use strict';
 const LEADERS=(()=>{
   const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -35,7 +38,9 @@ const LEADERS=(()=>{
       rows.map(r=>'<tr'+(r.local?' class="me"':'')+'>'+cols.map(c=>{
         const v=r[c[0]]!=null?r[c[0]]:'—';
         const safe=(c[0]==='nick')?esc(String(v)):v;
-        return '<td>'+(c[0]==='nick'?'<b>'+safe+'</b>':safe)+'</td>'}).join('')+'</tr>').join('')+'</tbody></table>';
+        /* nickDisp — уже готовая разметка (подсветка «ЭТО ТЫ» своей строки в сети) */
+        const td=(c[0]==='nick')?(r.nickDisp||'<b>'+safe+'</b>'):safe;
+        return '<td>'+td+'</td>'}).join('')+'</tr>').join('')+'</tbody></table>';
     host2.querySelectorAll('th[data-k]').forEach(th=>th.onclick=()=>{
       if(sortKey===th.dataset.k)sortDir*=-1;else{sortKey=th.dataset.k;sortDir=-1}
       render()})}
@@ -44,17 +49,35 @@ const LEADERS=(()=>{
   let cs={key:'bytes',dir:-1};
 
   async function render(){
-    let coders,codNet=false;
+    let coders=null,codNet=false,meNick=null,meIn=false;
     if(typeof NET!=='undefined'&&NET.available){
       const rc=await NET.leaderboard('coders');
-      if(rc.ok){coders=rc.data||[];codNet=true}
+      if(rc.ok){coders=rc.data||[];codNet=true;
+        /* позывной берём только при живой сетевой доске: нет доски — нет и правил позывного */
+        const me=NET.me();
+        if(me.ok&&me.data&&me.data.nick)meNick=me.data.nick}
     }
     if(!coders)coders=SEED_CODERS.slice();
     const lw=localWorker();
-    if(lw)coders=[lw].concat(coders.filter(r=>r.nick!==lw.nick));
+    if(meNick){
+      /* В СЕТИ ПОД ПОЗЫВНЫМ: ты — это твой ник в картотеке, дубликата «ты (локально)»
+         на доске не бывает. Своя строка подсвечивается, чужие не трогаются. */
+      coders=coders.map(r=>{
+        if(r.nick!==meNick)return r;
+        meIn=true;
+        return Object.assign({},r,{local:true,
+          nickDisp:'<b>'+esc(r.nick)+'</b> <span class="metag">ЭТО ТЫ</span>'})});
+    }else if(lw){
+      coders=[lw].concat(coders.filter(r=>r.nick!==lw.nick));
+    }
     const st=document.getElementById('codStat');
     st.textContent=codNet?'сеть: Supabase':'локальный режим';
     st.className='status '+(codNet?'on':'off');
+    const mn=document.getElementById('meNote');
+    if(mn){ /* вошёл, но в сотню не попал (доска отдаёт топ-100) — честно сказать об этом */
+      if(meNick&&!meIn){mn.hidden=false;
+        mn.textContent='Ты в сети как '+meNick+' — в сотню доски пока не попал: копай, товарищ!'}
+      else mn.hidden=true}
     table('codTable',coders,CODER_COLS,cs.key,cs.dir);
   }
   document.readyState==='loading'?document.addEventListener('DOMContentLoaded',render):render();
