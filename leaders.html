@@ -19,6 +19,7 @@ th{color:var(--org);cursor:pointer;user-select:none;background:#2a0b0b}
 th.sorted{color:var(--gold)}
 td b{color:var(--gold)}
 .me td{background:#2a1405}
+.metag{color:var(--gold);font-size:9px;letter-spacing:1px;border:1px solid var(--gold);border-radius:3px;padding:1px 4px;margin-left:4px}
 .status{font-size:11px;font-weight:bold;letter-spacing:1px;padding:4px 8px;border-radius:5px;display:inline-block;margin-bottom:8px}
 .status.off{color:var(--dim);border:1px dashed var(--bd)}
 .status.on{color:var(--grn);border:1px solid var(--codbd)}
@@ -36,6 +37,7 @@ td b{color:var(--gold)}
     <h2>ДОСКА ПОЧЁТА ЗАВОДА · сортировка — нажатием по заголовкам: байты / программы / награды / литература</h2>
     <div class="status off" id="codStat">локальный режим</div>
     <div class="tblwrap" id="codTable"></div>
+    <div class="note" id="meNote" hidden></div>
     <div class="note">Байты — накопано за смены; программы — принятые куски ГосФАП; награды — медали; литература — тома и сборники из витрины. В сети — данные из базы Заводской сети, локально — твоё личное дело из этой машины. Доска особого отдела ГБ — в кабинете куратора (curator.html).</div>
   </div>
 </div>
