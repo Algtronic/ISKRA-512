@@ -240,7 +240,7 @@ function runProg(){const bytes=getBytes();
   if(!ok){emuStatus('остановлено: лимит 200000 шагов','err')}
   const okRun=ok&&emu.halted&&!CRASH_RE.test(emu.reason);
   const res=acceptChunk(okRun,bytes); // закрепление очков куска + закалка (см. shifts.js)
-  if(okRun){pushFap(bytes);fanfare();
+  if(okRun){pushFap(bytes,res.pio?res.award:0);fanfare(); // очки понесёт сеть сразу: смена сдаёт их закрытием, пионерская — приёмкой (kgb_fap)
     showMsg(res.pio?'★ ПИОНЕРСКАЯ ПРИЁМКА · +'+res.award+' В РЕЙТИНГ'
                    :'★ ПРИЁМКА ПРОЙДЕНА · ЗАКРЕПЛЕНО +'+res.award+' (закалка ×'+res.mult+')',
       res.pio?'Практика зачтена (закалка не растёт)':'Кусок принят в ГосФАП',
@@ -256,13 +256,14 @@ function runProg(){const bytes=getBytes();
 function genFapName(){return pick(FAP_NAMES)+'-'+(fap.length+1)}
 function pushFap(bytes){const sig=bytes.map(v=>v.toString(16).padStart(2,'0')).join(' ');
   const ex=fap.find(f=>f.sig===sig);
-  if(ex){showMsg('ГОСФАП · ПОВТОРНАЯ ПРИЁМКА','Кусок уже числится как «'+esc(ex.name)+'»','Фонд не принимает дважды одно и то же. Не выжимай из фонда воду.','');return}
+  if(ex){showMsg('ГОСФАП · ПОВТОРНАЯ ПРИЁМКА','Кусок уже числится как «'+esc(ex.name)+'»','Фонд не принимает дважды одно и то же. Не выжимай из фонда воду.','');return false}
   const base=fapBaseName;fapBaseName='';
   const nm=base?base+'-'+pick(FAP_FORKS):genFapName();
   fap.push({sig,name:nm,bytes:bytes.length,date:new Date().toLocaleDateString('ru-RU'),out:emu.output.slice(0,48)});
   renderFapMenu();save();checkMedals({event:'fap'});
   showMsg('★ ГОСФАП · КУСОК ПРИНЯТ','«'+esc(nm)+'» — байт принято: '+bytes.length,
-    base?'Работа отпочковалась от «'+esc(base)+'» — доработка засчитана фондом.':'Фонд алгоритмов и программ пополнен. Взять за основу и доработать можно в меню ГосФАП.','')}
+    base?'Работа отпочковалась от «'+esc(base)+'» — доработка засчитана фондом.':'Фонд алгоритмов и программ пополнен. Взять за основу и доработать можно в меню ГосФАП.','')
+  return true} // факт приёмки: сетевая надстройка (js/net-ui.js) сдаёт кусок в картотеку завода
 function renderFapMenu(){const menu=$('fapMenu');menu.innerHTML='';
   $('fapSummary').textContent='ГосФАП ('+fap.length+') ▾';
   if(!fap.length){const d=document.createElement('div');d.className='row';
