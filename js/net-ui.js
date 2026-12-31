@@ -16,14 +16,16 @@
     const net=hasNet(),me=net?NET.me():{ok:false};
     let h='<div class="net-status '+(net?'net-on':'net-off')+'">'+
       (net?'СЕТЬ ПРЯМАЯ · Supabase':'ЛОКАЛЬНЫЙ РЕЖИМ · сеть не настроена (js/net-config.js)')+'</div>';
-    if(me.ok)h+='<div class="net-row">В сети как: <b>'+esc(me.data.nick)+'</b> · соцрейтинг учтён'+
+    if(me.ok)h+='<div class="net-row">В сети как: <b>'+esc(me.data.nick)+'</b> · соцрейтинг ★'+
+      (typeof me.data.rating==='number'?me.data.rating:'—')+
+      (typeof me.data.programs==='number'?' · кусков в ГосФАП: '+me.data.programs:'')+
       ' <button data-a="logout">выйти</button></div>';
     else h+='<div class="net-row"><input id="netNick" placeholder="позывной" maxlength="16">'+
       '<input id="netPass" type="password" placeholder="пароль" maxlength="64">'+
       '<div class="net-btns"><button data-a="login">Войти</button><button data-a="register">Встать на учёт</button></div>'+
       '<div class="net-note">PBKDF2 ×100000, пароль в базу не уходит. Не помнишь пароль — дело утеряно: отдел кадров не воскрешает.</div></div>';
     h+='<div class="net-row net-links"><a href="leaders.html" target="_blank">Доска почёта завода →</a></div>';
-    h+='<div class="net-row net-note">Закрытая смена сдаётся в базу: байты, программы, награды, литература — для доски почёта. Код и очки цеха базу не покидают.</div>';
+    h+='<div class="net-row net-note">Кусок ГосФАП при живом входе сдаётся в базу сразу; байты и очки смены, награды, литература — закрытием смены. Код и очки цеха базу не покидают.</div>';
     m.innerHTML=h;
     const lg=m.querySelector('[data-a="logout"]');
     if(lg)lg.onclick=()=>{NET.logout();renderMenu()};
@@ -60,11 +62,34 @@
     const lit=[...owned].filter(id=>{const it=SHOP.find(x=>x.id===id);return it&&(it.vol||it.link)}).length;
     NET.submitShift({p_metrics:{normPct:last.normPct,bytes:last.bytes,clicks:last.clicks,
         bits:last.bits,peak:last.peakBps,checked:last.checked},
-      p_score:last.score,p_bytes:last.bytes,p_programs:last.programOk?1:0,
+      /* куски уже сданы приёмкой (kgb_fap) — счёт программ закрытием отменён,
+         иначе кусок одной смены считался бы дважды */
+      p_score:last.score,p_bytes:last.bytes,p_programs:0,
       p_awards:medalNames().length,p_literature:lit})
       .then(r=>{
         if(r.ok)setTicker('ВС-1: смена сдана в базу — доска почёта завода обновлена');
         else if(r.error)setTicker('ВС-1: '+r.error)})};
+
+  /* ---- приёмка куска ГосФАП при живом входе: картотека обновляется СРАЗУ ----
+     Раньше сеть узнавала о куске только закрытием смены (и то +1 за смену, а
+     не за кусок): вошедший сдавал программу — а в сетевой статистике позывного
+     её не было, кусок жил лишь в локальном личном деле. Теперь каждый принятый
+     кусок уходит на сервер немедленно: в смене — только счётчик (очки куска —
+     товар смены, их сдаёт закрытие), вне смены — и пионерские очки, которые
+     прежде до базы не добирались вовсе. Повторную приёмку фонд не принимает:
+     пинга на неё нет (кроме очков вне смены — их партия обязана учесть). */
+  const _pushFap=pushFap;
+  pushFap=function(bytes,pts){
+    const added=_pushFap(bytes);          // false: кусок уже числится в фонде
+    if(added&&hasNet()&&NET.me().ok)
+      NET.fapSubmit(1,pts||0).then(r=>{
+        if(r.ok){setTicker('ВС-1: кусок принят в ГосФАП — картотека завода обновлена');renderMenu()}
+        else if(r.error)setTicker('ВС-1: '+r.error)});
+    else if(!added&&pts>0&&hasNet()&&NET.me().ok)
+      NET.fapSubmit(0,pts).then(r=>{      // повтор куска вне смены: очки — в картотеку, счётчик — нет
+        if(r.ok){setTicker('ВС-1: пионерские очки учтены в картотеке');renderMenu()}
+        else if(r.error)setTicker('ВС-1: '+r.error)});
+    return added};
 
   /* ---- запуск ---- */
   function init(){if($('netMenu'))renderMenu()}
