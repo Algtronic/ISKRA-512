@@ -54,8 +54,15 @@ create index if not exists idx_interrogations_session on interrogations(session,
 
 -- ===== лестница званий (синхронизировано с js/kgb.js — при правках синхронизировать оба) =====
 -- порог рейтинга | множитель | база снятия | интервал допроса (с) | окно (с) | потолок проверки | порог расстрела (null = нет)
+-- RETURNS TABLE не создаёт именованного типа, а plpgsql-функции ниже объявляют переменную
+-- этого ряда (rt kgb_rank_t) — поэтому тип создаётся честно, через DO-блок (повторный запуск
+-- скрипта переживает: duplicate_object глушится).
+do $$ begin
+  create type kgb_rank_t as (idx int, r bigint, x numeric, base int, iv int, win int, cap int, exec int, has_exec boolean);
+exception when duplicate_object then null; end $$;
+
 create or replace function kgb_rank_table()
-returns table (idx int, r bigint, x numeric, base int, iv int, win int, cap int, exec int, has_exec boolean)
+returns setof kgb_rank_t
 language sql stable security definer set search_path = public as $$
   select * from (values
     (0, 0::bigint,   1.0::numeric,  5::int, 15::int, 30::int, 1::int, null::int, false),
@@ -133,9 +140,9 @@ $$;
 create or replace function kgb_submit(p_token uuid, p_metrics jsonb, p_score int,
     p_bytes bigint, p_programs int, p_awards int, p_literature int)
 returns json language plpgsql security definer set search_path = public as $$
-declare w workers; s sessions; cur uuid; ok boolean;
+declare w workers; s sessions; cur uuid;
 begin
-  select w.* into w from auth_tokens a join workers w on w.id = a.worker
+  select wk.* into w from auth_tokens a join workers wk on wk.id = a.worker
     where a.token = p_token and a.expires_at > now();
   if w.id is null then raise exception 'ТОКЕН ПРОТУХ: ВОЙДИ СНОВА'; end if;
   select * into s from sessions where worker = w.id and status = 'active' order by started_at desc limit 1;
@@ -148,11 +155,11 @@ begin
   update workers set rating = rating + p_score,
          bytes = bytes + greatest(p_bytes, 0), programs = programs + greatest(p_programs, 0),
          awards = greatest(p_awards, 0), literature = greatest(p_literature, 0)
-   where id = w.id returning alive into ok;
+   where id = w.id returning * into w;
   -- смена под надзором закрыта: куратору +10 и серия, если подопечный не протестовал
   if cur is not null and coalesce((p_metrics->>'normPct')::numeric, 0) < 80 then
     update workers set curator_rating = curator_rating + 10,
-           curator_streak = curator_streak + 1 where id = cur returning curator_streak into ok;
+           curator_streak = curator_streak + 1 where id = cur;
     -- партия награждает ударников ГБ
     insert into party_awards (curator, streak, award)
     select cur, curator_streak, a.award from workers cw
@@ -165,7 +172,9 @@ begin
     insert into gehbna_log (kind, curator, victim, points, note)
     values ('shift', cur, w.id, 10, 'смена под надзором закрыта без протеста');
   end if;
-  return json_build_object('ok', true);
+  -- свежие итоги в ответе: клиент обновит тайник пропуска и перерисует меню без перезахода
+  return json_build_object('ok', true, 'rating', w.rating, 'bytes', w.bytes,
+         'programs', w.programs, 'awards', w.awards, 'literature', w.literature);
 end $$;
 
 -- ===== доски: заводская + особого отдела =====
@@ -203,7 +212,7 @@ create or replace function kgb_poll(p_token uuid)
 returns json language plpgsql security definer set search_path = public as $$
 declare w workers; s sessions; i interrogations;
 begin
-  select w.* into w from auth_tokens a join workers w on w.id = a.worker
+  select wk.* into w from auth_tokens a join workers wk on wk.id = a.worker
     where a.token = p_token and a.expires_at > now();
   if w.id is null then return json_build_object('alive', false, 'logout', true); end if;
   if not w.alive then return json_build_object('alive', false, 'executed', true); end if;
@@ -231,7 +240,7 @@ end $$;
 -- при дальнейшем бездействии, рассыпается в ноль (пила: надежда и страх).
 create or replace function kgb_interrogate(p_token uuid, p_session uuid, p_qtext text)
 returns json language plpgsql security definer set search_path = public as $$
-declare cur workers; s sessions; rt kgb_rank_table; lastq timestamptz; crank int; iid uuid; slots int;
+declare cur workers; s sessions; rt kgb_rank_t; lastq timestamptz; crank int; iid uuid; slots int;
 begin
   select w.* into cur from auth_tokens a join workers w on w.id = a.worker
     where a.token = p_token and a.expires_at > now() and w.alive;
@@ -270,7 +279,7 @@ create or replace function kgb_raport(p_token uuid, p_interrogation uuid)
 returns json language plpgsql security definer set search_path = public as $$
 declare i interrogations; w workers;
 begin
-  select w.* into w from auth_tokens a join workers w on w.id = a.worker
+  select wk.* into w from auth_tokens a join workers wk on wk.id = a.worker
     where a.token = p_token and a.expires_at > now();
   if w.id is null then raise exception 'ТОКЕН ПРОТУХ'; end if;
   select * into i from interrogations where id = p_interrogation;
@@ -318,7 +327,7 @@ end $$;
 -- ===== расстрел на месте =====
 create or replace function kgb_execute(p_token uuid, p_victim uuid default null, p_session uuid default null)
 returns json language plpgsql security definer set search_path = public as $$
-declare cur workers; v workers; rt kgb_rank_table;
+declare cur workers; v workers; rt kgb_rank_t;
 begin
   select w.* into cur from auth_tokens a join workers w on w.id = a.worker
     where a.token = p_token and a.expires_at > now() and w.alive;
@@ -336,8 +345,7 @@ begin
     raise exception 'НАДЗОР ТОЛЬКО НА СМЕНЕ: ТРУДЯЩИЙСЯ ВНЕ СМЕНЫ НЕДОСЯГАЕМ';
   end if;
   if v.rating < 20 then raise exception 'ПИОНЕР-КОДЕР НЕДОСЯГАЕМ: НАДЗОР ТОЛЬКО ЗА ЗАКЛЁПАВШИМИ (★20+)'; end if;
-  if v.misses < rt.exec then raise exception 'СРЫВОВ МАЛО: НУЖНО ' || rt.exec || ', А ЕСТЬ ' || v.misses;
-  end if;
+  if v.misses < rt.exec then raise exception 'СРЫВОВ МАЛО: НУЖНО %, А ЕСТЬ %', rt.exec, v.misses; end if;
   update workers set alive = false where id = v.id;
   update workers set executions = executions + 1, curator_rating = curator_rating + 30 where id = cur.id;
   insert into gehbna_log (kind, curator, victim, points, note)
@@ -350,7 +358,7 @@ create or replace function kgb_appeal(p_token uuid, p_log uuid)
 returns json language plpgsql security definer set search_path = public as $$
 declare w workers; l gehbna_log; pct numeric;
 begin
-  select w.* into w from auth_tokens a join workers w on w.id = a.worker
+  select wk.* into w from auth_tokens a join workers wk on wk.id = a.worker
     where a.token = p_token and a.expires_at > now();
   if w.id is null then raise exception 'ТОКЕН ПРОТУХ'; end if;
   select * into l from gehbna_log where id = p_log and kind = 'strike';
@@ -359,7 +367,7 @@ begin
   select max(norm_pct) into pct from sessions
     where worker = w.id and status = 'closed' and ended_at > l.at;
   if pct is null or pct < 80 then
-    raise exception 'ПРОТЕСТ ОТКЛОНЁН: НОРМА ПОСЛЕ СНЯТИЯ — %%%s, А НУЖНО 80', coalesce(round(pct), 0);
+    raise exception 'ПРОТЕСТ ОТКЛОНЁН: НОРМА ПОСЛЕ СНЯТИЯ — %%%, А НУЖНО 80', coalesce(round(pct), 0);
   end if;
   update workers set curator_rating = greatest(curator_rating - l.points * 2, 0),
          curator_streak = 0 where id = l.curator;

@@ -126,8 +126,8 @@ create or replace function kgb_fap(p_token uuid, p_programs int, p_points int)
 returns json language plpgsql security definer set search_path = public as $$
 declare w workers;
 begin
-  select w.* into w from auth_tokens a join workers w on w.id = a.worker
-    where a.token = p_token and a.expires_at > now() and w.alive;
+  select wk.* into w from auth_tokens a join workers wk on wk.id = a.worker
+    where a.token = p_token and a.expires_at > now() and wk.alive;
   if w.id is null then raise exception 'ПРОПУСК ПРОСРОЧЕН: ВОЙДИ СНОВА'; end if;
   update workers set programs = programs + greatest(p_programs, 0),
          rating = rating + greatest(p_points, 0)
@@ -144,7 +144,7 @@ create or replace function kgb_submit(p_token uuid, p_metrics jsonb, p_score int
 returns json language plpgsql security definer set search_path = public as $$
 declare w workers; s sessions;
 begin
-  select w.* into w from auth_tokens a join workers w on w.id = a.worker
+  select wk.* into w from auth_tokens a join workers wk on wk.id = a.worker
     where a.token = p_token and a.expires_at > now();
   if w.id is null then raise exception 'ПРОПУСК ПРОСРОЧЕН: ВОЙДИ СНОВА'; end if;
   select * into s from sessions where worker = w.id and status = 'active' order by started_at desc limit 1;
@@ -168,8 +168,8 @@ create or replace function kgb_session_start(p_token uuid)
 returns json language plpgsql security definer set search_path = public as $$
 declare w workers; s sessions;
 begin
-  select w.* into w from auth_tokens a join workers w on w.id = a.worker
-    where a.token = p_token and a.expires_at > now() and w.alive;
+  select wk.* into w from auth_tokens a join workers wk on wk.id = a.worker
+    where a.token = p_token and a.expires_at > now() and wk.alive;
   if w.id is null then raise exception 'ПРОПУСК ПРОСРОЧЕН'; end if;
   select * into s from sessions where worker = w.id and status = 'active' order by started_at desc limit 1;
   if s.id is null then
