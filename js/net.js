@@ -101,11 +101,22 @@ const NET=(()=>{
   const submitShift=p=>call('kgb_submit',p);                       // метрики смены + агрегаты
   const sessionStart=()=>call('kgb_session_start');                 // живая смена в сети
   const sessionUpdate=p=>call('kgb_session_update',p);              // живые метрики смены (раз в ~15 с)
+  /* Приёмка куска ГосФАП при живом входе: картотека узнаёт о куске СРАЗУ, а не
+     закрытием смены — раньше вошедший сдавал программу, а сетевая статистика
+     оставалась пустой: кусок жил только в локальном личном деле, и пионерская
+     практика (приёмка вне смены) до базы не доходила вовсе. Очки — только
+     пионерские (в смене очки куска — товар смены, их сдаёт kgb_submit,
+     двойного счёта нет). Сервер отвечает свежими итогами — обновляем тайник,
+     чтобы меню цеха показывало правду без перезахода. */
+  const fapSubmit=(programs,points)=>call('kgb_fap',{p_programs:programs,p_points:points}).then(r=>{
+    if(r.ok&&r.data&&session){['rating','bytes','programs','awards','literature'].forEach(k=>{
+      if(typeof r.data[k]==='number')session[k]=r.data[k]});persist()}
+    return r});
   const leaderboard=kind=>rpc('kgb_leaderboard',{p_kind:kind});     // без пропуска: доску читают все
   const me=()=>session?{ok:true,data:session}:{ok:false,offline:!available,error:'нет пропуска'};
 
   return{available,pbkdf2,register,login,logout,me,
-    submitShift,sessionStart,sessionUpdate,leaderboard,
+    submitShift,sessionStart,sessionUpdate,fapSubmit,leaderboard,
     rpcCall:(fn,body)=>call(fn,body),   // общий шлюз для надстройки особого отдела (js/net-gb.js)
     nick:()=>session?session.nick:null};
 })();
