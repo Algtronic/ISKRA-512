@@ -156,8 +156,11 @@ begin
   update workers set rating = rating + p_score,
          bytes = bytes + greatest(p_bytes, 0), programs = programs + greatest(p_programs, 0),
          awards = greatest(p_awards, 0), literature = greatest(p_literature, 0)
-   where id = w.id;
-  return json_build_object('ok', true);
+   where id = w.id returning * into w;
+  -- свежие итоги в ответе: клиент обновит тайник пропуска, и меню цеха покажет
+  -- правду без перезахода (тот же контракт, что у kgb_fap)
+  return json_build_object('ok', true, 'rating', w.rating, 'bytes', w.bytes,
+         'programs', w.programs, 'awards', w.awards, 'literature', w.literature);
 end $$;
 
 -- ===== живая смена: старт/обновление метрик (только метрики, код не покидает браузер) =====

@@ -98,7 +98,14 @@ const NET=(()=>{
   const call=(fn,body)=>{const a=auth();return a?Promise.resolve(a):rpc(fn,Object.assign({p_token:session.token},body))};
 
   /* --- API завода --- */
-  const submitShift=p=>call('kgb_submit',p);                       // метрики смены + агрегаты
+  /* Сдача смены: сервер отвечает свежими итогами картотеки — обновляем тайник,
+     чтобы рейтинг у поля входа и доска показывали правду БЕЗ перезахода.
+     Раньше kgb_submit возвращал только {ok:true}: баллы в базе росли, а тайник
+     молчал — меню цеха и строка «В сети как» врали до следующего входа. */
+  const submitShift=p=>call('kgb_submit',p).then(r=>{
+    if(r.ok&&r.data&&session){['rating','bytes','programs','awards','literature'].forEach(k=>{
+      if(typeof r.data[k]==='number')session[k]=r.data[k]});persist()}
+    return r});
   const sessionStart=()=>call('kgb_session_start');                 // живая смена в сети
   const sessionUpdate=p=>call('kgb_session_update',p);              // живые метрики смены (раз в ~15 с)
   /* Приёмка куска ГосФАП при живом входе: картотека узнаёт о куске СРАЗУ, а не

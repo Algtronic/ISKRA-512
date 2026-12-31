@@ -14,8 +14,12 @@
   function renderMenu(){
     const m=$('netMenu');if(!m)return;
     const net=hasNet(),me=net?NET.me():{ok:false};
+    /* адрес базы — в строке статуса: чтобы мгновенно сверить, ТУ ЛИ базу
+       открыл браузер и в КАКОЙ проект смотришь в Supabase (два проекта —
+       классическая причина «в базе ничего не меняется») */
+    const host=net?(NET_CONFIG.url||'').replace(/^https?:\/\//,''):'';
     let h='<div class="net-status '+(net?'net-on':'net-off')+'">'+
-      (net?'СЕТЬ ПРЯМАЯ · Supabase':'ЛОКАЛЬНЫЙ РЕЖИМ · сеть не настроена (js/net-config.js)')+'</div>';
+      (net?'СЕТЬ ПРЯМАЯ · '+esc(host):'ЛОКАЛЬНЫЙ РЕЖИМ · сеть не настроена (js/net-config.js)')+'</div>';
     if(me.ok)h+='<div class="net-row">В сети как: <b>'+esc(me.data.nick)+'</b> · соцрейтинг ★'+
       (typeof me.data.rating==='number'?me.data.rating:'—')+
       (typeof me.data.programs==='number'?' · кусков в ГосФАП: '+me.data.programs:'')+
@@ -67,8 +71,13 @@
       p_score:last.score,p_bytes:last.bytes,p_programs:0,
       p_awards:medalNames().length,p_literature:lit})
       .then(r=>{
-        if(r.ok)setTicker('ВС-1: смена сдана в базу — доска почёта завода обновлена');
-        else if(r.error)setTicker('ВС-1: '+r.error)})};
+        if(r.ok){setTicker('ВС-1: смена сдана в базу — доска почёта завода обновлена');renderMenu()}
+        else{ /* отказ молчаливым не остаётся: окно в лицо, строка в бегущую, причина в журнал */
+          console.error('ВС-1: сдача смены не прошла:',r);
+          setTicker('ВС-1: СМЕНА НЕ СДАНА — '+(r.error||(r.offline?'сеть не настроена':'причина в журнале (F12)')));
+          showMsg('ВС-1 · СМЕНА НЕ СДАНА', esc(r.error||'сеть не настроена'),
+            'Баллы остались в личном деле, но до базы не доехали — доска почёта не обновлена. '+
+            'Адрес базы — в меню «Заводская сеть»; подробности — в журнале консоли (F12).','brak')}})};
 
   /* ---- приёмка куска ГосФАП при живом входе: картотека обновляется СРАЗУ ----
      Раньше сеть узнавала о куске только закрытием смены (и то +1 за смену, а
