@@ -8,13 +8,20 @@
 // пишут только SECURITY DEFINER-функции, проверяющие права на сервере.
 // Креденшелы: PBKDF2-SHA256, 100 000 итераций, 16-байтная соль (WebCrypto); сервер хранит
 // только хэш+соль; вход выдаёт пропуск сессии (таблица auth_tokens) на 7 дней.
+// Соль до входа выдаёт сервер (RPC kgb_salt): хэш считается на клиенте, и без соли
+// войти после выхода/из другого браузера было невозможно — см. login() ниже.
 // Никаких паролей по сети в открытом виде.
-// Нет конфига (NET_CONFIG.url пуст) → любой вызов возвращает {ok:false,offline:true},
-// интерфейсы честно показывают «ЛОКАЛЬНЫЙ РЕЖИМ», ничего не падает.
+// Нет конфига (js/net-config.js удалён или пуст) → любой вызов возвращает
+// {ok:false,offline:true}, интерфейсы честно показывают «ЛОКАЛЬНЫЙ РЕЖИМ»,
+// ничего не падает: файл необязателен, сеть спит, пока его нет.
 'use strict';
 const NET=(()=>{
   const KEY='iskra512_net';
-  const available=!!(NET_CONFIG&&NET_CONFIG.url&&NET_CONFIG.anon);
+  /* Файл конфига НЕОБЯЗАТЕЛЕН: в репозитории его может не быть вовсе — тогда
+     NET_CONFIG не существует как переменная, и голая ссылка на неё уронила бы
+     весь net.js (а с ним — NET и планер допросов curator-link.js). Поэтому
+     только typeof: нет файла — сеть спит, остальное живёт. */
+  const available=(typeof NET_CONFIG!=='undefined')&&!!(NET_CONFIG.url&&NET_CONFIG.anon);
   let session=null;
   try{session=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
 
@@ -70,7 +77,16 @@ const NET=(()=>{
     if(r.ok){session=r.data;persist()}return r}
   async function login(nick,pass){
     if(!available)return{ok:false,offline:true};
-    const h=await pbkdf2(pass,(session&&session.salt&&session.nick===nick)?session.salt:'00000000000000000000000000000000');
+    /* Хэш считается на клиенте — значит, соль нужна ДО входа. Тайник (последняя
+       сессия) годится только тому же позывному в том же браузере; после выхода,
+       из другого браузера или под другим позывным тайник пуст — берём соль у
+       отдела кадров (kgb_salt). Старая база без kgb_salt → запасной путь как
+       раньше: нулевая соль, сервер откажет, но без молчаливых чудес. */
+    let salt=(session&&session.nick===nick&&session.salt)?session.salt:null;
+    if(!salt){
+      const s=await rpc('kgb_salt',{p_nick:nick});
+      if(s.ok&&s.data&&s.data.salt)salt=String(s.data.salt)}
+    const h=await pbkdf2(pass,salt||'00000000000000000000000000000000');
     const r=await rpc('kgb_login',{p_nick:nick,p_hash:h});
     if(r.ok){session=r.data;persist()}return r}
   /* при выходе сервер уведомлять не обязательно: пропуск просрочится сам через 7 дней */
